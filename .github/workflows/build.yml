@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          APK=$(find app/build/outputs/apk/release app/build/outputs/apk/debug -name '*.apk' 2>/dev/null | head -n 1)
+          APK=$(find app/build/outputs/apk -name '*.apk' | sort -r | head -n 1)
           test -n "$APK"
           cp "$APK" hadiqati.apk
 
