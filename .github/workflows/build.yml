@@ -41,35 +41,79 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Compute version
+        id: ver
+        run: |
+          VC=$((100 + GITHUB_RUN_NUMBER))
+          VN="2.0.${GITHUB_RUN_NUMBER}"
+          echo "code=$VC" >> "$GITHUB_OUTPUT"
+          echo "name=$VN" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK (Signed Release if keystore secret exists, else Debug)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VC="${{ steps.ver.outputs.code }}"
+          VN="${{ steps.ver.outputs.name }}"
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
+            export KEYSTORE_FILE="$(pwd)/app/release.keystore"
+            ./gradlew assembleRelease -PversionCode="$VC" -PversionName="$VN" --no-daemon --stacktrace
+            echo "BUILD_TYPE=Release (signed)" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug -PversionCode="$VC" -PversionName="$VN" --no-daemon --stacktrace
+            echo "BUILD_TYPE=Debug" >> "$GITHUB_ENV"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: hadiqati-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: hadiqati-apk
+          path: app/build/outputs/apk/*/*.apk
           retention-days: 30
 
-      # Keeps a ready-to-install APK sitting on the repo's Releases page at all times,
-      # instead of only inside an Actions artifact (which expires and needs a GitHub login).
-      - name: Publish APK to the "latest" release
+      # Keeps a ready-to-install APK + version.json sitting on the repo's Releases page at all times,
+      # enabling one-tap in-app updates without requiring a GitHub login.
+      - name: Publish APK and version.json to the "latest" release
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
-          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -n 1)
           test -n "$APK"
           cp "$APK" hadiqati.apk
 
           SHORT_SHA=$(git rev-parse --short HEAD)
           BUILT=$(date -u '+%Y-%m-%d %H:%M UTC')
+          BUILT_ISO=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
           SIZE=$(du -h hadiqati.apk | cut -f1)
+          VC="${{ steps.ver.outputs.code }}"
+          VN="${{ steps.ver.outputs.name }}"
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/latest/hadiqati.apk"
+
+          python3 - <<PY
+          import json
+          data = {
+              "versionCode": int("${VC}"),
+              "versionName": "${VN}",
+              "commit": "${SHORT_SHA}",
+              "builtAt": "${BUILT_ISO}",
+              "buildType": "${BUILD_TYPE}",
+              "apkUrl": "${APK_URL}",
+              "notes": "نسخة ${VN} — تصميم TaNa Lab الجديد + نظام التحديث من داخل التطبيق"
+          }
+          with open("version.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PY
 
           {
-            printf 'Debug build, %s — commit `%s`, built %s\n\n' "$SIZE" "$SHORT_SHA" "$BUILT"
+            printf '%s build v%s (%s), %s — commit `%s`, built %s\n\n' "$BUILD_TYPE" "$VN" "$VC" "$SIZE" "$SHORT_SHA" "$BUILT"
             printf 'Replaced automatically on every push to the default branch.\n'
           } > release-notes.md
 
@@ -79,4 +123,4 @@ jobs:
             gh release create latest --title "Hadiqati (latest build)" --notes-file release-notes.md
           fi
 
-          gh release upload latest hadiqati.apk --clobber
+          gh release upload latest hadiqati.apk version.json --clobber

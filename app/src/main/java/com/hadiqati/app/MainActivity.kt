@@ -4,10 +4,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
@@ -17,7 +19,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -96,6 +102,29 @@ class MainActivity : AppCompatActivity() {
     private fun cleanUserAgent(ua: String): String =
         ua.replace("; wv)", ")").replace("Version/4.0 ", "")
 
+    private fun openFollowedConnection(urlStr: String, timeoutMs: Int): HttpURLConnection {
+        var current = urlStr
+        var redirects = 0
+        while (redirects < 6) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("User-Agent", "Hadiqati-Android")
+            }
+            val code = conn.responseCode
+            if (code in 301..308 && code != 304) {
+                val loc = conn.getHeaderField("Location") ?: break
+                conn.disconnect()
+                current = URL(URL(current), loc).toString()
+                redirects++
+                continue
+            }
+            return conn
+        }
+        throw Exception("Too many redirects")
+    }
+
     inner class Bridge {
         @JavascriptInterface
         fun openCamera()  = runOnUiThread { launchCamera() }
@@ -105,6 +134,116 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setPopupSilent(silent: Boolean) { nextPopupSilent = silent }
+
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return try {
+                val pi = packageManager.getPackageInfo(packageName, 0)
+                val vc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+                JSONObject()
+                    .put("versionCode", vc)
+                    .put("versionName", pi.versionName ?: "2.0.0")
+                    .toString()
+            } catch (_: Exception) {
+                """{"versionCode":2,"versionName":"2.0.0"}"""
+            }
+        }
+
+        @JavascriptInterface
+        fun checkForUpdate(url: String) {
+            Thread {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = openFollowedConnection(url, 15000)
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        val err = JSONObject.quote("HTTP $code")
+                        runOnUiThread { webView.evaluateJavascript("onUpdateCheckResult(null, $err)", null) }
+                        return@Thread
+                    }
+                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val quoted = JSONObject.quote(body)
+                    runOnUiThread { webView.evaluateJavascript("onUpdateCheckResult($quoted, null)", null) }
+                } catch (e: Exception) {
+                    val err = JSONObject.quote(e.message ?: "Network error")
+                    runOnUiThread { webView.evaluateJavascript("onUpdateCheckResult(null, $err)", null) }
+                } finally {
+                    conn?.disconnect()
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallUpdate(apkUrl: String) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                runOnUiThread {
+                    webView.evaluateJavascript("onUpdateNeedPermission()", null)
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {}
+                }
+                return
+            }
+            Thread {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = openFollowedConnection(apkUrl, 30000)
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        val err = JSONObject.quote("HTTP $code")
+                        runOnUiThread { webView.evaluateJavascript("onUpdateError($err)", null) }
+                        return@Thread
+                    }
+                    val total = conn.contentLength.toLong()
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
+                    if (!dir.exists()) dir.mkdirs()
+                    val outFile = File(dir, "hadiqati-update.apk")
+                    if (outFile.exists()) outFile.delete()
+
+                    conn.inputStream.use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            val buf = ByteArray(16384)
+                            var downloaded = 0L
+                            var lastPct = -1
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                if (total > 0) {
+                                    val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                                    if (pct - lastPct >= 4 || pct == 100) {
+                                        lastPct = pct
+                                        runOnUiThread { webView.evaluateJavascript("onUpdateProgress($pct)", null) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!outFile.exists() || outFile.length() < 100_000L) {
+                        val err = JSONObject.quote("Downloaded APK is invalid or incomplete")
+                        runOnUiThread { webView.evaluateJavascript("onUpdateError($err)", null) }
+                        return@Thread
+                    }
+
+                    val apkUri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", outFile)
+                    runOnUiThread {
+                        webView.evaluateJavascript("onUpdateDownloadDone()", null)
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(installIntent)
+                    }
+                } catch (e: Exception) {
+                    val err = JSONObject.quote(e.message ?: "Download failed")
+                    runOnUiThread { webView.evaluateJavascript("onUpdateError($err)", null) }
+                } finally {
+                    conn?.disconnect()
+                }
+            }.start()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")

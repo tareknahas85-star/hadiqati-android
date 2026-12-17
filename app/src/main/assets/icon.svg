@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16a34a"/><stop offset="1" stop-color="#0f766e"/></linearGradient></defs><rect width="108" height="108" rx="26" fill="url(#bg)"/><g transform="translate(54 54) scale(1) translate(-54 -54)"><path d="M54 82 V50" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M54 60 C34 60 26 46 26 32 C44 32 54 42 54 60z" fill="#fff"/><path d="M54 50 C54 34 64 24 84 24 C84 42 74 52 54 50z" fill="#d9f99d"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tanaBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B192C"/>
+      <stop offset="100%" stop-color="#1E355A"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="224" fill="url(#tanaBg)"/>
+  <polyline points="250,530 774,530" fill="none" stroke="#00B4D8" stroke-width="52" stroke-linecap="round"/>
+  <polyline points="290,530 345,795 679,795 734,530" fill="none" stroke="#00B4D8" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="512" cy="662" r="68" fill="#F15A24"/>
+  <polyline points="512,530 512,240" fill="none" stroke="#00B4D8" stroke-width="52" stroke-linecap="round"/>
+  <circle cx="512" cy="240" r="32" fill="#00B4D8"/>
+  <polyline points="512,425 365,335 285,335" fill="none" stroke="#00B4D8" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="285" cy="335" r="32" fill="#00B4D8"/>
+  <polyline points="512,340 659,250 739,250" fill="none" stroke="#00B4D8" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="739" cy="250" r="32" fill="#00B4D8"/>
+</svg>
