@@ -3,6 +3,8 @@ package com.hadiqati.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +21,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -125,6 +129,20 @@ class MainActivity : AppCompatActivity() {
         throw Exception("Too many redirects")
     }
 
+    private fun applySystemBars(isDark: Boolean) {
+        val bgColor = Color.parseColor(if (isDark) "#0F2038" else "#FFFFFF")
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = bgColor
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.navigationBarColor = bgColor
+        }
+        val ctrl = WindowInsetsControllerCompat(window, window.decorView)
+        ctrl.isAppearanceLightStatusBars = !isDark
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ctrl.isAppearanceLightNavigationBars = !isDark
+        }
+    }
+
     inner class Bridge {
         @JavascriptInterface
         fun openCamera()  = runOnUiThread { launchCamera() }
@@ -134,6 +152,9 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setPopupSilent(silent: Boolean) { nextPopupSilent = silent }
+
+        @JavascriptInterface
+        fun setSystemBars(isDark: Boolean) = runOnUiThread { applySystemBars(isDark) }
 
         @JavascriptInterface
         fun getAppVersion(): String {
@@ -249,10 +270,9 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        )
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        applySystemBars(nightMode)
 
         container = FrameLayout(this)
 

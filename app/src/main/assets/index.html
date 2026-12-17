@@ -105,7 +105,7 @@ svg{display:inline-block;vertical-align:middle;flex-shrink:0}
 /* HEADER */
 .hdr{
   background:var(--hdr);color:var(--txt);
-  padding:12px 16px;position:sticky;top:0;z-index:100;
+  padding:10px 14px;min-height:58px;position:sticky;top:0;z-index:100;
   display:flex;justify-content:space-between;align-items:center;gap:10px;
   border-bottom:1px solid var(--border);
   backdrop-filter:blur(10px);
@@ -956,6 +956,7 @@ function applyTheme(){
   document.documentElement.setAttribute('data-theme',resolved);
   const meta=document.getElementById('metaTheme');
   if(meta)meta.setAttribute('content',resolved==='dark'?'#0B192C':'#FFFFFF');
+  try{if(window.Android&&Android.setSystemBars)Android.setSystemBars(resolved==='dark');}catch(e){}
   ['auto','light','dark'].forEach(m=>{
     const b=document.getElementById('th-'+m);
     if(b)b.classList.toggle('on',m===mode);
