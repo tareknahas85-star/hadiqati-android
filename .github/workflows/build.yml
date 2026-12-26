@@ -111,7 +111,7 @@ jobs:
               "builtAt": "${BUILT_ISO}",
               "buildType": "${BUILD_TYPE}",
               "apkUrl": "${APK_URL}",
-              "notes": "نسخة ${VN} — تصميم TaNa Lab الجديد + نظام التحديث من داخل التطبيق"
+              "notes": "تصدير النسخة الاحتياطية واسترجاعها صار يشتغل، مع تنبيه واضح عند توفر تحديث"
           }
           with open("version.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
@@ -119,7 +119,8 @@ jobs:
 
           {
             printf '%s build v%s (%s), %s — commit `%s`, built %s\n\n' "$BUILD_TYPE" "$VN" "$VC" "$SIZE" "$SHORT_SHA" "$BUILT"
-            printf 'Replaced automatically on every push to the default branch.\n'
+            printf 'Replaced automatically on every push to the default branch.\n\n'
+            cat .github/release-notice.md
           } > release-notes.md
 
           if gh release view latest >/dev/null 2>&1; then

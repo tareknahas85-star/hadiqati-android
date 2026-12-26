@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
@@ -24,12 +25,16 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.*
+
+private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
 
 class MainActivity : AppCompatActivity() {
 
@@ -76,6 +81,73 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.start()
+    }
+
+    // ── Backup file: save / open through the system file picker ──────────
+    // The backup waits in a private cache file while the picker is open, so it
+    // survives Android recreating the activity in the meantime.
+    private val pendingBackupFile get() = File(cacheDir, "pending-backup.json")
+
+    private val saveBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            pendingBackupFile.delete()
+            callJs("onBackupSaved", "cancelled")
+        } else {
+            Thread {
+                try {
+                    val bytes = pendingBackupFile.readBytes()
+                    val out = contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Cannot open the file")
+                    out.use { it.write(bytes) }
+                    callJs("onBackupSaved", null)
+                } catch (e: Exception) {
+                    // Do not leave an empty file behind that looks like a backup
+                    try { DocumentsContract.deleteDocument(contentResolver, uri) } catch (_: Exception) {}
+                    callJs("onBackupSaved", e.message ?: "Write failed")
+                } finally {
+                    pendingBackupFile.delete()
+                }
+            }.start()
+        }
+    }
+
+    private val openBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            Thread {
+                try {
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IOException("Cannot open the file")
+                    val out = ByteArrayOutputStream()
+                    input.use {
+                        val buf = ByteArray(16384)
+                        while (true) {
+                            val n = it.read(buf)
+                            if (n == -1) break
+                            out.write(buf, 0, n)
+                            if (out.size() > MAX_BACKUP_BYTES) throw IOException("File is too large")
+                        }
+                    }
+                    callJs("onBackupOpened", out.toString("UTF-8"), null)
+                } catch (e: Exception) {
+                    callJs("onBackupOpened", null, e.message ?: "Read failed")
+                }
+            }.start()
+        }
+    }
+
+    /** Calls a page function with string (or null) arguments, safely quoted. */
+    private fun callJs(fn: String, vararg args: String?) {
+        val list = args.joinToString(",") { a ->
+            if (a == null) "null"
+            else JSONObject.quote(a).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        }
+        runOnUiThread { webView.evaluateJavascript("$fn($list)", null) }
     }
 
     private fun createImageFile(): File? = try {
@@ -149,6 +221,41 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun openGallery() = runOnUiThread { launchGallery() }
+
+        @JavascriptInterface
+        fun saveBackup(fileName: String, json: String) {
+            try {
+                pendingBackupFile.writeText(json, Charsets.UTF_8)
+            } catch (e: Exception) {
+                callJs("onBackupSaved", e.message ?: "Write failed")
+                return
+            }
+            runOnUiThread {
+                try {
+                    saveBackupLauncher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, fileName)
+                    })
+                } catch (e: Exception) {
+                    pendingBackupFile.delete()
+                    callJs("onBackupSaved", e.message ?: "No file picker")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openBackup() = runOnUiThread {
+            try {
+                // Any type: many file managers do not label .json files correctly
+                openBackupLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                })
+            } catch (e: Exception) {
+                callJs("onBackupOpened", null, e.message ?: "No file picker")
+            }
+        }
 
         @JavascriptInterface
         fun setPopupSilent(silent: Boolean) { nextPopupSilent = silent }

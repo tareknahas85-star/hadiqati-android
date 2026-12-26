@@ -688,7 +688,7 @@ html[data-theme="dark"] .seg-btn.on{background:var(--teal);color:#0B192C;border-
   <div class="ai-card" onclick="openBackupUI()">
     <div>
       <div class="ai-card-title">النسخة الاحتياطية</div>
-      <div class="ai-card-desc">حفظ بيانات حديقتك على Google Drive أو تصديرها لملف</div>
+      <div class="ai-card-desc">صدّر حديقتك لملف ورجّعها وقت ما بدك</div>
     </div>
     <span class="ic-badge" style="background:rgba(0,180,216,.2);color:#38BDF8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span>
   </div>
@@ -803,12 +803,12 @@ html[data-theme="dark"] .seg-btn.on{background:var(--teal);color:#0B192C;border-
       </div>
       <button class="btn btn-s" style="width:100%;margin-bottom:10px" onclick="doGoogleSignOut()">سجّل خروج</button>
     </div>
-    <p style="font-size:12px;color:var(--txt2);line-height:1.7;margin-bottom:10px">سجّل دخول بحساب Google لتحفظ حديقتك على Drive وترجّعها وقت ما بدك.</p>
+    <p style="font-size:12px;color:var(--txt2);line-height:1.7;margin-bottom:10px">لترجّع حديقتك بعدين استعمل ملف JSON. الحفظ على Drive بيطلّع قائمة نصية للقراءة بس.</p>
     <div class="btns" style="margin-bottom:4px">
       <button class="btn btn-s" onclick="exportBackup()">صدّر JSON</button>
       <button class="btn btn-s" onclick="importBackup()">رجّع JSON</button>
     </div>
-    <div class="hint">النسخة الاحتياطية بتحفظ: النباتات، بروتوكولات العناية، الإعدادات</div>
+    <div class="hint">ملف JSON بيحفظ: النباتات وصورها، سجل الري، الإعدادات، ومفاتيح API. لا تشاركه مع حدا.</div>
   </div>
 
   <!-- Info -->
@@ -1652,13 +1652,13 @@ function checkUpdates(manual){
       .catch(e=>onUpdateCheckResult(null,e.message));
   }
 }
-function onUpdateCheckResult(jsonStr,errStr){
+function onUpdateCheckResult(jsonStr,errStr,cached){
   const msg=document.getElementById('updMsg');
   const btnC=document.getElementById('btnCheckUpd');
   const btnU=document.getElementById('btnDoUpd');
   const dot=document.getElementById('updDot');
   if(btnC)btnC.disabled=false;
-  localStorage.setItem('lastUpdCheck',Date.now().toString());
+  if(!cached)localStorage.setItem('lastUpdCheck',Date.now().toString());
   if(errStr||!jsonStr){
     if(msg&&document.getElementById('sSettings').classList.contains('on')){
       msg.textContent='تعذر الفحص: '+(errStr||'تحقق من الاتصال بالإنترنت');
@@ -1673,8 +1673,11 @@ function onUpdateCheckResult(jsonStr,errStr){
       if(dot)dot.classList.add('on');
       if(msg)msg.innerHTML=`<strong style="color:var(--teal-d)">تتوفر نسخة جديدة: v${remote.versionName}</strong><br><span style="font-size:11.5px;color:var(--txt3)">${remote.notes||''}</span>`;
       if(btnU)btnU.style.display='inline-flex';
+      localStorage.setItem('pendingUpd',jsonStr);
+      promptUpdate(remote);
     }else{
       pendingUpdate=null;
+      localStorage.removeItem('pendingUpd');
       if(dot)dot.classList.remove('on');
       if(msg)msg.innerHTML=`<span style="color:var(--ok-d);font-weight:700">✅ عندك أحدث نسخة (v${local.versionName})</span>`;
       if(btnU)btnU.style.display='none';
@@ -1682,6 +1685,18 @@ function onUpdateCheckResult(jsonStr,errStr){
   }catch(e){
     if(msg)msg.textContent='خطأ بقراءة بيانات التحديث';
   }
+}
+// Popup for a new version. "Not now" silences that version for 24 hours.
+function promptUpdate(remote){
+  if(document.getElementById('sSettings').classList.contains('on'))return; // the update card is already on screen
+  if(document.getElementById('bkModal'))return;
+  const later=JSON.parse(localStorage.getItem('updLater')||'null');
+  if(later&&later.vc===remote.versionCode&&Date.now()-later.ts<86400000)return;
+  askModal('updModal','في نسخة جديدة من حديقتي',
+    'النسخة '+remote.versionName+' جاهزة للتنزيل، وبياناتك بتبقى متل ما هي.'+(remote.notes?'\n\n'+remote.notes:''),
+    'حدّث هلق',
+    ()=>{showScr('Settings');startAppUpdate();document.getElementById('updStatusBox').scrollIntoView({block:'center'});},
+    ()=>localStorage.setItem('updLater',JSON.stringify({vc:remote.versionCode,ts:Date.now()})));
 }
 function startAppUpdate(){
   if(!pendingUpdate||!pendingUpdate.apkUrl){toast('ما في تحديث متاح');return;}
@@ -1732,29 +1747,110 @@ function onNativePhoto(dataUrl){
 }
 
 // ── LOCAL BACKUP ──────────────────────────────────────────────────────
+// Everything the user would miss after a reinstall. The Google session, weather
+// cache and update state are left out on purpose.
+const BK_KEYS=['myGarden','waterLog','loc','apiSource','pkey','gkey','notifTime','notifEnabled','appTheme'];
+const BK_JSON=['myGarden','waterLog','loc'];
+function isBackupKey(k){return BK_KEYS.includes(k)||/^timeline_[\w-]+$/.test(k)||/^done_[\w-]+$/.test(k);}
+function buildBackup(){
+  const data={};
+  Object.keys(localStorage).filter(isBackupKey).forEach(k=>{data[k]=localStorage.getItem(k);});
+  return JSON.stringify({v:2,app:'hadiqati',date:new Date().toISOString(),data},null,2);
+}
 function exportBackup(){
-  const bk={v:1,date:new Date().toISOString(),myGarden:JSON.parse(localStorage.getItem('myGarden')||'[]'),pkey:localStorage.getItem('pkey')||'',loc:JSON.parse(localStorage.getItem('loc')||'null')};
-  const blob=new Blob([JSON.stringify(bk,null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='hadiqati-backup-'+new Date().toLocaleDateString('ar').replace(/\//g,'-')+'.json';
-  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
-  toast('✅ انصدّرت نسخة احتياطية');
+  const json=buildBackup(),name='hadiqati-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  if(window.Android&&Android.saveBackup){Android.saveBackup(name,json);return;}
+  const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+// Called by the app only after the file is really written (err=null)
+function onBackupSaved(err){
+  if(err==='cancelled'){toast('ما انحفظ شي — لغيت العملية');return;}
+  if(err){toast('❌ ما انحفظت النسخة: '+err);return;}
+  localStorage.setItem('lastBackup',new Date().toLocaleDateString('ar-SY'));
+  toast('✅ انحفظت النسخة الاحتياطية بالملف');
+  if(document.querySelector('#toolsBody .backup-status'))openBackupUI();
 }
 function importBackup(){
+  if(window.Android&&Android.openBackup){Android.openBackup();return;}
   const input=document.createElement('input');input.type='file';input.accept='.json';
-  input.onchange=async e=>{
-    const file=e.target.files[0];if(!file)return;
-    try{
-      const bk=JSON.parse(await file.text());
-      if(!bk.v)throw new Error('الملف مو صالح');
-      if(bk.myGarden)localStorage.setItem('myGarden',JSON.stringify(bk.myGarden));
-      if(bk.pkey)localStorage.setItem('pkey',bk.pkey);
-      if(bk.loc)localStorage.setItem('loc',JSON.stringify(bk.loc));
-      renderToday();renderGarden();loadSettings();
-      toast('✅ انرجعت البيانات ('+(bk.myGarden?.length||0)+' نبات)');
-    }catch(err){toast('❌ الملف مو صالح: '+err.message);}
-  };
+  input.onchange=async e=>{const f=e.target.files[0];if(f)onBackupOpened(await f.text(),null);};
   input.click();
+}
+// Returns {key:string} ready for localStorage, or throws. The file is untrusted:
+// its text ends up in innerHTML, so tags, ids and images are checked here.
+function parseBackup(text){
+  const bad=()=>new Error('هاد مو ملف نسخة احتياطية من حديقتي');
+  let bk;try{bk=JSON.parse(text.replace(/^\uFEFF/,''));}catch(e){throw bad();}
+  if(!bk||typeof bk!=='object')throw bad();
+  let src={};
+  if(bk.v===2&&bk.app==='hadiqati'&&bk.data&&typeof bk.data==='object')src=bk.data;
+  else if(bk.v===1&&Array.isArray(bk.myGarden)){
+    src.myGarden=JSON.stringify(bk.myGarden);
+    if(bk.pkey)src.pkey=bk.pkey;
+    if(bk.loc)src.loc=JSON.stringify(bk.loc);
+  }else throw bad();
+  const clean=(k,v)=>typeof v==='string'?v.replace(/<(?=[a-z\/!?])/gi,'‹'):v;
+  const out={};
+  for(const k of Object.keys(src)){
+    const val=src[k];
+    if(!isBackupKey(k))continue;
+    if(typeof val!=='string')throw bad();
+    if(!BK_JSON.includes(k)&&!k.startsWith('timeline_')){out[k]=val;continue;}
+    let v;try{v=JSON.parse(val,clean);}catch(e){throw bad();}
+    if(k==='loc'){
+      if(v&&typeof v.lat==='number'&&typeof v.lon==='number')out.loc=JSON.stringify({lat:v.lat,lon:v.lon});
+      continue;
+    }
+    if(!Array.isArray(v)||v.some(x=>!x||typeof x!=='object'))throw bad();
+    if(k==='myGarden')v.forEach(p=>{
+      if(typeof p.id!=='string'||!/^[\w-]+$/.test(p.id)||typeof p.ar!=='string')throw bad();
+      if(p.photo&&!/^data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+$/.test(p.photo))delete p.photo;
+    });
+    if(k.startsWith('timeline_'))v=v.filter(t=>/^[A-Za-z0-9+\/=]+$/.test(t.photo));
+    out[k]=JSON.stringify(v);
+  }
+  if(out.notifTime&&!/^\d\d:\d\d$/.test(out.notifTime))delete out.notifTime;
+  if(!out.myGarden&&bk.v===2)out.myGarden='[]';
+  return out;
+}
+function onBackupOpened(text,err){
+  if(err||!text){toast('❌ ما قدرت إقرا الملف'+(err?': '+err:''));return;}
+  let data;
+  try{data=parseBackup(text);}catch(e){toast('❌ '+e.message);return;}
+  const n=JSON.parse(data.myGarden).length,cur=getGarden().length;
+  askModal('bkModal','ترجيع النسخة الاحتياطية',
+    'بالملف '+n+' نبات. رح يحلّوا محل الـ '+cur+' الموجودين هلق بحديقتك.',
+    'رجّع البيانات',()=>applyBackup(data));
+}
+function applyBackup(data){
+  const before={};
+  Object.keys(localStorage).filter(isBackupKey).forEach(k=>{before[k]=localStorage.getItem(k);});
+  // Garden data is replaced; settings and keys missing from the file stay as they are
+  const isGarden=k=>k==='myGarden'||k==='waterLog'||k.startsWith('timeline_')||k.startsWith('done_');
+  try{
+    Object.keys(before).filter(isGarden).forEach(k=>localStorage.removeItem(k));
+    Object.keys(data).forEach(k=>localStorage.setItem(k,data[k]));
+  }catch(e){
+    Object.keys(localStorage).filter(isBackupKey).forEach(k=>localStorage.removeItem(k));
+    Object.keys(before).forEach(k=>localStorage.setItem(k,before[k]));
+    toast('❌ ما زبط الترجيع، وبياناتك بقيت متل ما هي');return;
+  }
+  sessionStorage.setItem('bkRestored',JSON.parse(data.myGarden).length);
+  location.reload();
+}
+function askModal(id,title,text,okText,onOk,onCancel){
+  const old=document.getElementById(id);if(old)old.remove();
+  const el=(tag,cls,txt,css)=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt||'';x.style.cssText=css||'';return x;};
+  const bg=el('div','modal-bg','','align-items:center;padding:20px');bg.id=id;
+  const box=el('div','modal','','border-radius:20px;max-width:360px');
+  const ok=el('button','btn btn-p',okText,'width:100%;margin-bottom:8px');
+  const no=el('button','btn btn-s','مو هلق','width:100%');
+  ok.onclick=()=>{bg.remove();onOk();};
+  no.onclick=()=>{bg.remove();if(onCancel)onCancel();};
+  box.append(el('h3','',title),el('div','',text,'font-size:13px;color:var(--txt2);line-height:1.8;margin-bottom:14px;text-align:center;white-space:pre-line'),ok,no);
+  bg.append(box);document.body.appendChild(bg);
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
@@ -2002,7 +2098,7 @@ function openBackupUI(){
       <div class="card-hd"><span class="card-hd-l">النسخة الاحتياطية</span></div>
       <div class="backup-status">
         <div>آخر نسخة: <strong>${lastBackup}</strong></div>
-        <div>النسخة المجدولة: بكرا الساعة 3:00 الفجر</div>
+        <div>ملف JSON بيرجّع كل شي. نسخة Drive قائمة للقراءة بس.</div>
       </div>
       <div class="btns" style="margin-bottom:8px">
         <button class="btn btn-p" onclick="doBackupNow()">احفظ على Drive</button>
@@ -2303,6 +2399,9 @@ scheduleNotif();
 // Silent update check (throttled to every 6 hours)
 const lastUpd=parseInt(localStorage.getItem('lastUpdCheck')||'0');
 if(Date.now()-lastUpd>21600000){setTimeout(()=>checkUpdates(false),2500);}
+else{const pu=localStorage.getItem('pendingUpd');if(pu)setTimeout(()=>onUpdateCheckResult(pu,null,true),1500);}
+const bkRestored=sessionStorage.getItem('bkRestored');
+if(bkRestored!==null){sessionStorage.removeItem('bkRestored');toast('✅ انرجعت البيانات ('+bkRestored+' نبات)');}
 </script>
 </body>
 </html>
