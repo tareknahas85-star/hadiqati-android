@@ -33,8 +33,8 @@
 📘 **Start here:** the interactive guide is one HTML file that works offline on any device. Download it and open it in any browser.
 📘 **ابدأ من هون:** الدليل التفاعلي ملف واحد بيشتغل بلا نت على أي جهاز. نزّلو وافتحو بأي متصفح.
 
-The app is a debug build for trying out. The guide's checksum is in `SHA256SUMS.txt` on the [guide release](https://github.com/tareknahas85-star/hadiqati-android/releases/tag/v1.0.0).
-التطبيق نسخة تجريبية (debug) للتجربة. الـchecksum تبع الدليل بملف `SHA256SUMS.txt` بـ[صفحة إصدار الدليل](https://github.com/tareknahas85-star/hadiqati-android/releases/tag/v1.0.0).
+The app is a signed release build. The guide's checksum is in `SHA256SUMS.txt` on the [guide release](https://github.com/tareknahas85-star/hadiqati-android/releases/tag/v1.0.0).
+التطبيق نسخة إصدار موقّعة (signed release). الـchecksum تبع الدليل بملف `SHA256SUMS.txt` بـ[صفحة إصدار الدليل](https://github.com/tareknahas85-star/hadiqati-android/releases/tag/v1.0.0).
 
 ## Videos · الفيديوهات
 
