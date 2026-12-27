@@ -22,7 +22,13 @@
 
 [بالعربي](#arabic) &nbsp;·&nbsp; [English](#english) &nbsp;·&nbsp; [للمطورين · Development](#development)
 
-![Hadiqati poster](docs/Hadiqati-poster.png)
+| مهام اليوم<br>Today | حديقتي<br>My garden | تفاصيل النبتة<br>Plant details | المساعد وتقويم الزراعة<br>Assistant and planting calendar |
+|:---:|:---:|:---:|:---:|
+| ![hadiqati-android: Today](docs/screenshots/today.png) | ![hadiqati-android: My garden](docs/screenshots/garden.png) | ![hadiqati-android: Plant details](docs/screenshots/plant.png) | ![hadiqati-android: Assistant and planting calendar](docs/screenshots/calendar.png) |
+
+<sub>لقطات حقيقية من التطبيق، والنباتات تجريبية.</sub>
+
+<sub>Real screenshots of the app, with demo plants.</sub>
 
 </div>
 
