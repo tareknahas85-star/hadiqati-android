@@ -15,6 +15,7 @@
 # Hadiqati · حديقتي
 
 **لحدائق السطوح: صوّر النبتة، اعرف شو هي، وبيذكّرك تعتني فيها.**
+
 *An Android app for rooftop gardens: snap a plant, find out what it is, and get reminded to look after it.*
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-D84A32.svg)](LICENSE)
@@ -37,9 +38,11 @@
 📘 **ابدأ من هون:** الدليل التفاعلي ملف واحد بيشتغل بلا نت على أي جهاز. نزّلو وافتحو بأي متصفح.
 
 The app is a signed release build. The guide's checksum is in `SHA256SUMS.txt` on the [guide release](https://github.com/tareknahas85-star/hadiqati-android/releases/tag/v1.0.0).
+
 التطبيق نسخة إصدار موقّعة (signed release). الـchecksum تبع الدليل بملف `SHA256SUMS.txt` بـ[صفحة إصدار الدليل](https://github.com/tareknahas85-star/hadiqati-android/releases/tag/v1.0.0).
 
 > **Keys:** to identify plants, the app asks you to enter your own Plant.id and Google Gemini API keys inside the app.
+>
 > **المفاتيح:** عشان يتعرّف عالنباتات، التطبيق بيطلب منك تدخل مفاتيح Plant.id وGoogle Gemini الخاصة فيك جوا التطبيق.
 
 ---
