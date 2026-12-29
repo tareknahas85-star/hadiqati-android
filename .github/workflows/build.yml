@@ -111,7 +111,7 @@ jobs:
               "builtAt": "${BUILT_ISO}",
               "buildType": "${BUILD_TYPE}",
               "apkUrl": "${APK_URL}",
-              "notes": "تصدير النسخة الاحتياطية واسترجاعها صار يشتغل، مع تنبيه واضح عند توفر تحديث"
+              "notes": "أيقونة جديدة للتطبيق وشاشة البداية"
           }
           with open("version.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
