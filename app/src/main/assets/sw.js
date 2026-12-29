@@ -1,4 +1,4 @@
-const CACHE = 'hadiqati-v2';
+const CACHE = 'hadiqati-v3';
 const FILES = [
   './index.html',
   './manifest.json',
